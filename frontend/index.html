@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en" x-data="app()" x-init="init()">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BC Legal Database</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: { DEFAULT: '#1e3a5f', light: '#2a5082', muted: '#4a7aaa' }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    [x-cloak] { display: none !important; }
+    .spinner { animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+
+<body class="bg-slate-50 text-slate-800 min-h-screen font-sans">
+
+  <!-- Header -->
+  <header class="bg-brand text-white shadow-lg">
+    <div class="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
+      <div>
+        <h1 class="text-xl font-bold tracking-tight">BC Legal Database</h1>
+        <p class="text-brand-muted text-xs mt-0.5">Supreme Court of Canada &amp; BC Jurisdictions</p>
+      </div>
+      <nav class="flex gap-4 text-sm">
+        <a href="#" @click.prevent="tab='decisions'" :class="tab==='decisions' ? 'text-white font-semibold border-b-2 border-white pb-0.5' : 'text-blue-200 hover:text-white'">Decisions</a>
+        <a href="#" @click.prevent="tab='statutes'" :class="tab==='statutes' ? 'text-white font-semibold border-b-2 border-white pb-0.5' : 'text-blue-200 hover:text-white'">Statutes</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 py-8">
+
+    <!-- ── DECISIONS TAB ─────────────────────────────────────────── -->
+    <div x-show="tab === 'decisions'" x-cloak>
+
+      <!-- Search bar -->
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
+        <form @submit.prevent="searchDecisions(true)" class="space-y-4">
+
+          <div class="flex gap-3">
+            <input
+              x-model="decisions.query"
+              type="text"
+              placeholder="Search decisions — e.g. &quot;wrongful dismissal&quot; or &quot;section 7 Charter rights&quot;"
+              class="flex-1 border border-slate-300 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
+            />
+            <button
+              type="submit"
+              class="bg-brand hover:bg-brand-light text-white px-5 py-2.5 rounded-lg text-sm font-medium transition-colors flex items-center gap-2 min-w-[90px] justify-center"
+              :disabled="loading"
+            >
+              <svg x-show="loading" class="spinner w-4 h-4" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/>
+              </svg>
+              <span x-text="loading ? '' : 'Search'"></span>
+            </button>
+          </div>
+
+          <!-- Search type + filters row -->
+          <div class="flex flex-wrap gap-4 items-end">
+
+            <!-- Search type -->
+            <div>
+              <label class="block text-xs font-medium text-slate-500 mb-1">Search type</label>
+              <div class="flex rounded-lg border border-slate-300 overflow-hidden text-sm">
+                <button type="button" @click="decisions.searchType='keyword'"
+                  :class="decisions.searchType==='keyword' ? 'bg-brand text-white' : 'bg-white text-slate-600 hover:bg-slate-50'"
+                  class="px-3 py-1.5 transition-colors">Keyword</button>
+                <button type="button" @click="decisions.searchType='semantic'"
+                  :class="decisions.searchType==='semantic' ? 'bg-brand text-white' : 'bg-white text-slate-600 hover:bg-slate-50'"
+                  class="px-3 py-1.5 border-l border-slate-300 transition-colors">AI Semantic</button>
+              </div>
+            </div>
+
+            <!-- Jurisdiction -->
+            <div>
+              <label class="block text-xs font-medium text-slate-500 mb-1">Court</label>
+              <select x-model="decisions.jurisdiction"
+                class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand bg-white">
+                <option value="">All courts</option>
+                <template x-for="j in jurisdictions" :key="j.code">
+                  <option :value="j.code" x-text="`${j.name} (${j.decision_count})`"></option>
+                </template>
+              </select>
+            </div>
+
+            <!-- Date from -->
+            <div x-show="decisions.searchType==='keyword'">
+              <label class="block text-xs font-medium text-slate-500 mb-1">From</label>
+              <input type="date" x-model="decisions.dateFrom"
+                class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand bg-white" />
+            </div>
+
+            <!-- Date to -->
+            <div x-show="decisions.searchType==='keyword'">
+              <label class="block text-xs font-medium text-slate-500 mb-1">To</label>
+              <input type="date" x-model="decisions.dateTo"
+                class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand bg-white" />
+            </div>
+
+          </div>
+        </form>
+      </div>
+
+      <!-- Error -->
+      <div x-show="error" x-cloak class="bg-red-50 border border-red-200 text-red-700 rounded-lg px-4 py-3 mb-4 text-sm" x-text="error"></div>
+
+      <!-- Results count -->
+      <div x-show="decisions.results.length > 0" class="text-sm text-slate-500 mb-3">
+        Showing <span x-text="decisions.results.length"></span> results
+        <span x-show="decisions.searchType==='semantic'" class="ml-1 text-xs bg-blue-100 text-blue-700 rounded-full px-2 py-0.5">AI Semantic</span>
+        <span x-show="decisions.searchType==='keyword'" class="ml-1 text-xs bg-slate-100 text-slate-600 rounded-full px-2 py-0.5">Keyword</span>
+      </div>
+
+      <!-- Results list -->
+      <div class="space-y-3">
+        <template x-for="r in decisions.results" :key="r.id">
+          <div class="bg-white rounded-lg border border-slate-200 shadow-sm hover:shadow-md transition-shadow cursor-pointer p-5"
+               @click="openDecision(r)">
+            <div class="flex items-start justify-between gap-4">
+              <div class="flex-1 min-w-0">
+                <h3 class="font-semibold text-brand text-sm leading-snug" x-text="r.style_of_cause"></h3>
+                <p class="text-xs text-slate-500 mt-1" x-text="r.citation"></p>
+              </div>
+              <div class="text-right shrink-0">
+                <span class="text-xs bg-slate-100 text-slate-600 rounded px-2 py-0.5 font-medium" x-text="r.jurisdiction_code?.toUpperCase()"></span>
+                <p class="text-xs text-slate-400 mt-1" x-text="r.decision_date"></p>
+              </div>
+            </div>
+
+            <p x-show="r.summary" class="text-xs text-slate-600 mt-2 line-clamp-2" x-text="r.summary"></p>
+
+            <!-- Semantic match passage -->
+            <div x-show="r.matching_passage" class="mt-2 bg-blue-50 border-l-2 border-blue-300 pl-3 py-1">
+              <p class="text-xs text-blue-700 font-medium mb-0.5">Matching passage</p>
+              <p class="text-xs text-blue-600 line-clamp-2" x-text="r.matching_passage"></p>
+              <p x-show="r.similarity" class="text-xs text-blue-400 mt-0.5" x-text="`Similarity: ${(r.similarity * 100).toFixed(1)}%`"></p>
+            </div>
+
+            <!-- Tags -->
+            <div x-show="r.keywords && r.keywords.length" class="flex flex-wrap gap-1 mt-3">
+              <template x-for="kw in (r.keywords || []).slice(0,5)" :key="kw">
+                <span class="text-xs bg-slate-100 text-slate-500 rounded-full px-2 py-0.5" x-text="kw"></span>
+              </template>
+            </div>
+          </div>
+        </template>
+      </div>
+
+      <!-- Pagination (keyword only) -->
+      <div x-show="decisions.searchType==='keyword' && decisions.results.length >= decisions.limit" class="mt-6 flex justify-center">
+        <button @click="loadMoreDecisions()"
+          class="text-sm text-brand hover:text-brand-light border border-brand rounded-lg px-4 py-2 transition-colors"
+          :disabled="loading">
+          Load more
+        </button>
+      </div>
+
+      <!-- Empty state -->
+      <div x-show="!loading && decisions.results.length === 0 && decisions.searched" x-cloak class="text-center py-16 text-slate-400">
+        <svg class="w-12 h-12 mx-auto mb-3 opacity-30" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+        </svg>
+        <p class="text-sm">No decisions found. Try different keywords or broaden your filters.</p>
+      </div>
+    </div>
+
+    <!-- ── STATUTES TAB ──────────────────────────────────────────── -->
+    <div x-show="tab === 'statutes'" x-cloak>
+
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
+        <form @submit.prevent="searchStatutes(true)" class="space-y-4">
+          <div class="flex gap-3">
+            <input
+              x-model="statutes.query"
+              type="text"
+              placeholder="Search acts and regulations — e.g. &quot;Employment Standards Act&quot;"
+              class="flex-1 border border-slate-300 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
+            />
+            <button type="submit"
+              class="bg-brand hover:bg-brand-light text-white px-5 py-2.5 rounded-lg text-sm font-medium transition-colors"
+              :disabled="loading">
+              Search
+            </button>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-500 mb-1">Jurisdiction</label>
+            <div class="flex rounded-lg border border-slate-300 overflow-hidden text-sm w-fit">
+              <button type="button" @click="statutes.jurisdiction=''"
+                :class="statutes.jurisdiction==='' ? 'bg-brand text-white' : 'bg-white text-slate-600 hover:bg-slate-50'"
+                class="px-3 py-1.5 transition-colors">All</button>
+              <button type="button" @click="statutes.jurisdiction='BC'"
+                :class="statutes.jurisdiction==='BC' ? 'bg-brand text-white' : 'bg-white text-slate-600 hover:bg-slate-50'"
+                class="px-3 py-1.5 border-l border-slate-300 transition-colors">BC</button>
+              <button type="button" @click="statutes.jurisdiction='CA'"
+                :class="statutes.jurisdiction==='CA' ? 'bg-brand text-white' : 'bg-white text-slate-600 hover:bg-slate-50'"
+                class="px-3 py-1.5 border-l border-slate-300 transition-colors">Federal</button>
+            </div>
+          </div>
+        </form>
+      </div>
+
+      <div class="space-y-3">
+        <template x-for="s in statutes.results" :key="s.id">
+          <div class="bg-white rounded-lg border border-slate-200 shadow-sm p-5">
+            <div class="flex items-start justify-between gap-4">
+              <div>
+                <h3 class="font-semibold text-brand text-sm" x-text="s.short_title"></h3>
+                <p class="text-xs text-slate-500 mt-0.5" x-text="s.chapter"></p>
+                <p x-show="s.long_title" class="text-xs text-slate-400 mt-0.5 italic" x-text="s.long_title"></p>
+              </div>
+              <div class="text-right shrink-0">
+                <span class="text-xs bg-slate-100 text-slate-600 rounded px-2 py-0.5 font-medium" x-text="s.jurisdiction"></span>
+                <p x-show="s.current_to_date" class="text-xs text-slate-400 mt-1" x-text="'Current to: ' + s.current_to_date"></p>
+              </div>
+            </div>
+            <a x-show="s.url_official" :href="s.url_official" target="_blank" rel="noopener"
+              class="inline-block mt-3 text-xs text-blue-600 hover:underline">
+              View official text →
+            </a>
+          </div>
+        </template>
+      </div>
+
+      <div x-show="!loading && statutes.results.length === 0 && statutes.searched" x-cloak class="text-center py-16 text-slate-400">
+        <p class="text-sm">No statutes found. Try different keywords.</p>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- ── DECISION DETAIL MODAL ──────────────────────────────────── -->
+  <div x-show="modal.open" x-cloak
+    class="fixed inset-0 bg-black/50 z-50 flex items-start justify-center p-4 pt-16 overflow-y-auto"
+    @click.self="modal.open = false">
+    <div class="bg-white rounded-xl shadow-2xl max-w-3xl w-full max-h-[80vh] overflow-y-auto">
+
+      <div class="sticky top-0 bg-white border-b border-slate-200 px-6 py-4 flex items-start justify-between gap-4">
+        <div>
+          <h2 class="font-bold text-brand text-base leading-snug" x-text="modal.data?.style_of_cause"></h2>
+          <p class="text-xs text-slate-500 mt-0.5" x-text="modal.data?.citation"></p>
+        </div>
+        <button @click="modal.open = false" class="text-slate-400 hover:text-slate-600 shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="px-6 py-5 space-y-5" x-show="modal.data">
+
+        <!-- Meta grid -->
+        <dl class="grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
+          <template x-for="[label, val] in metaFields()" :key="label">
+            <div x-show="val">
+              <dt class="text-xs font-medium text-slate-400 uppercase tracking-wide" x-text="label"></dt>
+              <dd class="text-slate-700 mt-0.5" x-text="val"></dd>
+            </div>
+          </template>
+        </dl>
+
+        <!-- Keywords -->
+        <div x-show="modal.data?.keywords?.length">
+          <p class="text-xs font-medium text-slate-400 uppercase tracking-wide mb-1.5">Keywords</p>
+          <div class="flex flex-wrap gap-1">
+            <template x-for="kw in modal.data?.keywords || []" :key="kw">
+              <span class="text-xs bg-slate-100 text-slate-600 rounded-full px-2 py-0.5" x-text="kw"></span>
+            </template>
+          </div>
+        </div>
+
+        <!-- Summary -->
+        <div x-show="modal.data?.summary">
+          <p class="text-xs font-medium text-slate-400 uppercase tracking-wide mb-1.5">Summary</p>
+          <p class="text-sm text-slate-700 leading-relaxed" x-text="modal.data?.summary"></p>
+        </div>
+
+        <!-- Statutes considered -->
+        <div x-show="modal.data?.statutes_considered?.length">
+          <p class="text-xs font-medium text-slate-400 uppercase tracking-wide mb-1.5">Statutes Considered</p>
+          <ul class="text-sm text-slate-700 list-disc list-inside space-y-0.5">
+            <template x-for="s in modal.data?.statutes_considered || []" :key="s">
+              <li x-text="s"></li>
+            </template>
+          </ul>
+        </div>
+
+        <!-- Full text -->
+        <div x-show="modal.fullText">
+          <div class="flex items-center justify-between mb-2">
+            <p class="text-xs font-medium text-slate-400 uppercase tracking-wide">Full Text</p>
+            <a x-show="modal.data?.url_canlii" :href="modal.data?.url_canlii" target="_blank" rel="noopener"
+              class="text-xs text-blue-600 hover:underline">View on CanLII →</a>
+          </div>
+          <div class="bg-slate-50 rounded-lg p-4 text-xs text-slate-700 leading-relaxed font-mono max-h-64 overflow-y-auto whitespace-pre-wrap"
+               x-text="modal.fullText"></div>
+        </div>
+
+        <!-- Load full text button -->
+        <div x-show="!modal.fullText && modal.data?.id">
+          <button @click="loadFullText()" class="text-sm text-brand hover:underline">
+            Load full decision text →
+          </button>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API = window.location.origin + '/v1';
+
+    function app() {
+      return {
+        tab: 'decisions',
+        loading: false,
+        error: null,
+        jurisdictions: [],
+
+        decisions: {
+          query: '',
+          searchType: 'keyword',
+          jurisdiction: '',
+          dateFrom: '',
+          dateTo: '',
+          results: [],
+          offset: 0,
+          limit: 20,
+          searched: false,
+        },
+
+        statutes: {
+          query: '',
+          jurisdiction: '',
+          results: [],
+          searched: false,
+        },
+
+        modal: {
+          open: false,
+          data: null,
+          fullText: null,
+        },
+
+        async init() {
+          try {
+            const res = await fetch(`${API}/jurisdictions/`);
+            this.jurisdictions = await res.json();
+          } catch (e) {
+            // jurisdictions are cosmetic — silently skip
+          }
+        },
+
+        async searchDecisions(reset = true) {
+          if (!this.decisions.query.trim()) return;
+          if (reset) { this.decisions.offset = 0; this.decisions.results = []; }
+          this.loading = true;
+          this.error = null;
+          this.decisions.searched = true;
+
+          try {
+            let url, params;
+            if (this.decisions.searchType === 'semantic') {
+              url = `${API}/decisions/semantic-search`;
+              params = new URLSearchParams({ q: this.decisions.query, limit: 10 });
+            } else {
+              url = `${API}/decisions/search`;
+              params = new URLSearchParams({
+                q: this.decisions.query,
+                limit: this.decisions.limit,
+                offset: this.decisions.offset,
+              });
+              if (this.decisions.dateFrom) params.set('date_from', this.decisions.dateFrom);
+              if (this.decisions.dateTo)   params.set('date_to',   this.decisions.dateTo);
+            }
+            if (this.decisions.jurisdiction) params.set('jurisdiction', this.decisions.jurisdiction);
+
+            const res = await fetch(`${url}?${params}`);
+            if (!res.ok) throw new Error(`Search failed (${res.status})`);
+            const data = await res.json();
+            this.decisions.results = reset
+              ? data.results
+              : [...this.decisions.results, ...data.results];
+          } catch (e) {
+            this.error = e.message;
+          } finally {
+            this.loading = false;
+          }
+        },
+
+        async loadMoreDecisions() {
+          this.decisions.offset += this.decisions.limit;
+          await this.searchDecisions(false);
+        },
+
+        async searchStatutes(reset = true) {
+          if (!this.statutes.query.trim()) return;
+          this.loading = true;
+          this.error = null;
+          this.statutes.searched = true;
+
+          try {
+            const params = new URLSearchParams({ q: this.statutes.query, limit: 20 });
+            if (this.statutes.jurisdiction) params.set('jurisdiction', this.statutes.jurisdiction);
+            const res = await fetch(`${API}/statutes/search?${params}`);
+            if (!res.ok) throw new Error(`Search failed (${res.status})`);
+            const data = await res.json();
+            this.statutes.results = data.results;
+          } catch (e) {
+            this.error = e.message;
+          } finally {
+            this.loading = false;
+          }
+        },
+
+        openDecision(row) {
+          this.modal.data = row;
+          this.modal.fullText = null;
+          this.modal.open = true;
+        },
+
+        async loadFullText() {
+          if (!this.modal.data?.id) return;
+          try {
+            const res = await fetch(`${API}/decisions/${this.modal.data.id}`);
+            const data = await res.json();
+            this.modal.fullText = data.full_text || '(Full text not available)';
+            this.modal.data = { ...this.modal.data, ...data };
+          } catch (e) {
+            this.modal.fullText = 'Error loading full text.';
+          }
+        },
+
+        metaFields() {
+          const d = this.modal.data;
+          if (!d) return [];
+          return [
+            ['Court',    d.jurisdiction_name],
+            ['Date',     d.decision_date],
+            ['Outcome',  d.decision_outcome],
+            ['Docket',   d.docket_number],
+            ['Judges',   (d.judges || []).join(', ')],
+            ['Language', d.language?.toUpperCase()],
+          ].filter(([, v]) => v);
+        },
+      };
+    }
+  </script>
+
+</body>
+</html>

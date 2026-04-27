@@ -1,0 +1,56 @@
+version: "3.9"
+# Production overrides — use with:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+
+services:
+  db:
+    restart: always
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql
+      - ./deployment/postgres-backup:/backups
+    ports: []  # not exposed externally — API talks to db internally
+
+  redis:
+    restart: always
+    command: redis-server --requirepass ${REDIS_PASSWORD:-changeme} --save 60 1 --loglevel warning
+    ports: []
+
+  api:
+    restart: always
+    command: uvicorn main:app --host 0.0.0.0 --port 8000 --workers 2
+    environment:
+      REDIS_URL: redis://:${REDIS_PASSWORD:-changeme}@redis:6379/0
+    ports:
+      - "127.0.0.1:8000:8000"  # only bind to localhost — Nginx proxies externally
+
+  worker:
+    restart: always
+    command: celery -A tasks.celery_app worker --loglevel=warning -Q ingestion,embeddings --concurrency=2
+    environment:
+      REDIS_URL: redis://:${REDIS_PASSWORD:-changeme}@redis:6379/0
+
+  beat:
+    build: ./api
+    restart: always
+    env_file: .env
+    environment:
+      REDIS_URL: redis://:${REDIS_PASSWORD:-changeme}@redis:6379/0
+    depends_on:
+      - redis
+      - db
+    volumes:
+      - ./api:/app
+    command: celery -A tasks.celery_app beat --loglevel=warning
+
+  mcp-server:
+    restart: always
+    ports:
+      - "127.0.0.1:3000:3000"
+
+volumes:
+  pgdata:
