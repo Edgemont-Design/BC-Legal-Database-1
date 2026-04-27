@@ -32,3 +32,4 @@ slowapi==0.1.9          # rate limiting
 python-dotenv==1.0.1
 tenacity==9.0.0         # retries
 structlog==24.4.0
+aiofiles==24.1.0        # required for StaticFiles

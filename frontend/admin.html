@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="en" x-data="admin()" x-init="init()">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin — BC Legal Database</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: { DEFAULT: '#1e3a5f', light: '#2a5082', muted: '#4a7aaa' }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    [x-cloak] { display: none !important; }
+    .spinner { animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+
+<body class="bg-slate-100 text-slate-800 min-h-screen font-sans">
+
+  <!-- ── LOGIN SCREEN ──────────────────────────────────────────────── -->
+  <div x-show="!authed" class="min-h-screen flex items-center justify-center bg-brand">
+    <div class="bg-white rounded-2xl shadow-2xl p-8 w-full max-w-sm">
+      <div class="text-center mb-6">
+        <div class="inline-flex items-center justify-center w-14 h-14 rounded-full bg-brand mb-3">
+          <svg class="w-7 h-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+          </svg>
+        </div>
+        <h1 class="text-xl font-bold text-brand">BC Legal Database</h1>
+        <p class="text-sm text-slate-500">Admin Panel</p>
+      </div>
+
+      <form @submit.prevent="login()">
+        <div class="mb-4">
+          <label class="block text-xs font-medium text-slate-600 mb-1">Password</label>
+          <input x-model="loginPassword" type="password"
+            class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
+            placeholder="Admin password" autofocus />
+        </div>
+        <div x-show="loginError" class="mb-3 text-xs text-red-600 bg-red-50 rounded px-3 py-2" x-text="loginError"></div>
+        <button type="submit"
+          class="w-full bg-brand hover:bg-brand-light text-white py-2 rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-2"
+          :disabled="loginLoading">
+          <svg x-show="loginLoading" class="spinner w-4 h-4" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/>
+          </svg>
+          <span x-text="loginLoading ? 'Signing in…' : 'Sign in'"></span>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ── MAIN LAYOUT ────────────────────────────────────────────────── -->
+  <div x-show="authed" x-cloak class="flex min-h-screen">
+
+    <!-- Sidebar -->
+    <aside class="w-56 bg-brand text-white flex flex-col shrink-0">
+      <div class="px-5 py-5 border-b border-brand-light">
+        <p class="font-bold text-sm">BC Legal Database</p>
+        <p class="text-xs text-brand-muted mt-0.5">Admin Panel</p>
+      </div>
+
+      <nav class="flex-1 px-3 py-4 space-y-1 text-sm">
+        <template x-for="item in navItems" :key="item.id">
+          <button @click="page = item.id"
+            :class="page === item.id
+              ? 'bg-brand-light text-white'
+              : 'text-blue-200 hover:bg-brand-light hover:text-white'"
+            class="w-full text-left flex items-center gap-3 px-3 py-2 rounded-lg transition-colors">
+            <span x-html="item.icon" class="w-4 h-4 shrink-0 opacity-80"></span>
+            <span x-text="item.label"></span>
+          </button>
+        </template>
+      </nav>
+
+      <div class="px-5 py-4 border-t border-brand-light">
+        <button @click="logout()" class="text-xs text-blue-300 hover:text-white transition-colors">
+          Sign out
+        </button>
+      </div>
+    </aside>
+
+    <!-- Content -->
+    <div class="flex-1 overflow-auto">
+
+      <!-- Top bar -->
+      <header class="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between sticky top-0 z-10">
+        <h2 class="font-semibold text-brand" x-text="navItems.find(i => i.id === page)?.label"></h2>
+        <div class="flex items-center gap-3">
+          <span x-show="toast.show" x-cloak
+            :class="toast.type === 'error' ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'"
+            class="text-xs px-3 py-1.5 rounded-full font-medium transition-all"
+            x-text="toast.msg"></span>
+          <button @click="refreshCurrent()" title="Refresh"
+            class="text-slate-400 hover:text-brand transition-colors">
+            <svg class="w-4 h-4" :class="loading ? 'spinner' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <main class="p-6">
+
+        <!-- ── DASHBOARD ─────────────────────────────────────────── -->
+        <div x-show="page === 'dashboard'" x-cloak>
+          <!-- Stat cards -->
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+            <template x-for="card in statCards()" :key="card.label">
+              <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+                <p class="text-xs font-medium text-slate-400 uppercase tracking-wide" x-text="card.label"></p>
+                <p class="text-2xl font-bold text-brand mt-1" x-text="card.value ?? '—'"></p>
+                <p x-show="card.sub" class="text-xs text-slate-400 mt-0.5" x-text="card.sub"></p>
+              </div>
+            </template>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+            <!-- Decisions by court -->
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+              <h3 class="text-sm font-semibold text-slate-700 mb-4">Decisions by Court</h3>
+              <div class="space-y-2">
+                <template x-for="j in (stats?.decisions_by_jurisdiction || [])" :key="j.code">
+                  <div class="flex items-center gap-3">
+                    <span class="text-xs font-mono uppercase w-12 text-slate-500" x-text="j.code"></span>
+                    <div class="flex-1 bg-slate-100 rounded-full h-2">
+                      <div class="bg-brand h-2 rounded-full transition-all"
+                        :style="`width:${maxJur > 0 ? (j.count/maxJur*100) : 0}%`"></div>
+                    </div>
+                    <span class="text-xs text-slate-600 w-10 text-right" x-text="j.count.toLocaleString()"></span>
+                  </div>
+                </template>
+                <p x-show="!stats?.decisions_by_jurisdiction?.length" class="text-xs text-slate-400">
+                  No data yet — run ingestion first.
+                </p>
+              </div>
+            </div>
+
+            <!-- Recent jobs -->
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+              <div class="flex items-center justify-between mb-4">
+                <h3 class="text-sm font-semibold text-slate-700">Recent Jobs</h3>
+                <button @click="page='jobs'" class="text-xs text-brand hover:underline">View all →</button>
+              </div>
+              <div class="space-y-2">
+                <template x-for="job in recentJobs" :key="job.id">
+                  <div class="flex items-center justify-between text-xs py-1.5 border-b border-slate-100 last:border-0">
+                    <div>
+                      <span class="font-medium text-slate-700" x-text="job.source"></span>
+                      <span class="text-slate-400 ml-2" x-text="fmtDate(job.created_at)"></span>
+                    </div>
+                    <span :class="statusClass(job.status)" class="rounded-full px-2 py-0.5 text-xs font-medium" x-text="job.status"></span>
+                  </div>
+                </template>
+                <p x-show="!recentJobs.length" class="text-xs text-slate-400">No jobs run yet.</p>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- ── JOBS ──────────────────────────────────────────────── -->
+        <div x-show="page === 'jobs'" x-cloak>
+
+          <!-- Trigger form -->
+          <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 mb-6">
+            <h3 class="text-sm font-semibold text-slate-700 mb-4">Trigger Ingestion</h3>
+            <form @submit.prevent="triggerJob()" class="flex flex-wrap gap-4 items-end">
+              <div>
+                <label class="block text-xs font-medium text-slate-500 mb-1">Source</label>
+                <select x-model="jobForm.source"
+                  class="border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand bg-white">
+                  <option value="canlii_scc">CanLII — Supreme Court of Canada</option>
+                  <option value="canlii_bcca">CanLII — BC Court of Appeal</option>
+                  <option value="canlii_bcsc">CanLII — BC Supreme Court</option>
+                  <option value="canlii_bcpc">CanLII — BC Provincial Court</option>
+                  <option value="bc_laws">BC Laws (statutes)</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-500 mb-1">Max records</label>
+                <input type="number" x-model.number="jobForm.max_records" min="1" max="5000"
+                  class="border border-slate-300 rounded-lg px-3 py-2 text-sm w-28 focus:outline-none focus:ring-2 focus:ring-brand" />
+              </div>
+              <button type="submit"
+                :disabled="loading"
+                class="bg-brand hover:bg-brand-light text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors">
+                Run job
+              </button>
+            </form>
+          </div>
+
+          <!-- Jobs table -->
+          <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            <table class="w-full text-sm">
+              <thead class="bg-slate-50 border-b border-slate-200">
+                <tr>
+                  <th class="text-left text-xs font-medium text-slate-500 px-4 py-3 uppercase tracking-wide">ID</th>
+                  <th class="text-left text-xs font-medium text-slate-500 px-4 py-3 uppercase tracking-wide">Source</th>
+                  <th class="text-left text-xs font-medium text-slate-500 px-4 py-3 uppercase tracking-wide">Status</th>
+                  <th class="text-left text-xs font-medium text-slate-500 px-4 py-3 uppercase tracking-wide">Fetched</th>
+                  <th class="text-left text-xs font-medium text-slate-500 px-4 py-3 uppercase tracking-wide">Indexed</th>
+                  <th class="text-left text-xs font-medium text-slate-500 px-4 py-3 uppercase tracking-wide">Started</th>
+                  <th class="text-left text-xs font-medium text-slate-500 px-4 py-3 uppercase tracking-wide">Finished</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                <template x-for="job in jobs" :key="job.id">
+                  <tr class="hover:bg-slate-50">
+                    <td class="px-4 py-3 text-slate-400 text-xs font-mono" x-text="job.id"></td>
+                    <td class="px-4 py-3 font-medium text-slate-700" x-text="job.source"></td>
+                    <td class="px-4 py-3">
+                      <span :class="statusClass(job.status)"
+                        class="rounded-full px-2 py-0.5 text-xs font-medium" x-text="job.status"></span>
+                    </td>
+                    <td class="px-4 py-3 text-slate-600" x-text="job.records_fetched ?? '—'"></td>
+                    <td class="px-4 py-3 text-slate-600" x-text="job.records_indexed ?? '—'"></td>
+                    <td class="px-4 py-3 text-slate-400 text-xs" x-text="fmtDate(job.started_at)"></td>
+                    <td class="px-4 py-3 text-slate-400 text-xs" x-text="fmtDate(job.finished_at)"></td>
+                  </tr>
+                  <tr x-show="job.error_message" class="bg-red-50">
+                    <td colspan="7" class="px-4 py-2 text-xs text-red-600 font-mono" x-text="job.error_message"></td>
+                  </tr>
+                </template>
+                <tr x-show="!jobs.length">
+                  <td colspan="7" class="px-4 py-8 text-center text-slate-400 text-sm">No jobs yet.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- ── API KEYS ───────────────────────────────────────────── -->
+        <div x-show="page === 'api-keys'" x-cloak>
+
+          <!-- Create key form -->
+          <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 mb-6">
+            <h3 class="text-sm font-semibold text-slate-700 mb-4">Create API Key</h3>
+            <form @submit.prevent="createKey()" class="flex flex-wrap gap-4 items-end">
+              <div>
+                <label class="block text-xs font-medium text-slate-500 mb-1">Label</label>
+                <input x-model="keyForm.label" type="text" placeholder="e.g. My chatbot"
+                  class="border border-slate-300 rounded-lg px-3 py-2 text-sm w-52 focus:outline-none focus:ring-2 focus:ring-brand" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-500 mb-1">Rate limit (req/min)</label>
+                <input x-model.number="keyForm.rate_limit" type="number" min="1" max="600"
+                  class="border border-slate-300 rounded-lg px-3 py-2 text-sm w-28 focus:outline-none focus:ring-2 focus:ring-brand" />
+              </div>
+              <button type="submit" :disabled="loading || !keyForm.label"
+                class="bg-brand hover:bg-brand-light text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50">
+                Generate key
+              </button>
+            </form>
+          </div>
+
+          <!-- New key reveal banner -->
+          <div x-show="newKey" x-cloak class="bg-green-50 border border-green-200 rounded-xl p-4 mb-6">
+            <p class="text-xs font-semibold text-green-700 mb-2">New API key — copy it now, it won't be shown again</p>
+            <div class="flex items-center gap-3">
+              <code class="flex-1 bg-white border border-green-200 rounded px-3 py-2 text-sm font-mono text-green-800 break-all"
+                x-text="newKey"></code>
+              <button @click="copyKey()" class="shrink-0 text-xs bg-green-600 hover:bg-green-700 text-white px-3 py-2 rounded-lg transition-colors">
+                Copy
+              </button>
+            </div>
+          </div>
+
+          <!-- Keys table -->
+          <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            <table class="w-full text-sm">
+              <thead class="bg-slate-50 border-b border-slate-200">
+                <tr>
+                  <th class="text-left text-xs font-medium text-slate-500 px-4 py-3 uppercase tracking-wide">Label</th>
+                  <th class="text-left text-xs font-medium text-slate-500 px-4 py-3 uppercase tracking-wide">Rate limit</th>
+                  <th class="text-left text-xs font-medium text-slate-500 px-4 py-3 uppercase tracking-wide">Status</th>
+                  <th class="text-left text-xs font-medium text-slate-500 px-4 py-3 uppercase tracking-wide">Created</th>
+                  <th class="text-left text-xs font-medium text-slate-500 px-4 py-3 uppercase tracking-wide">Last used</th>
+                  <th class="text-left text-xs font-medium text-slate-500 px-4 py-3 uppercase tracking-wide">Actions</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                <template x-for="key in apiKeys" :key="key.id">
+                  <tr class="hover:bg-slate-50">
+                    <td class="px-4 py-3 font-medium text-slate-700" x-text="key.label"></td>
+                    <td class="px-4 py-3 text-slate-600" x-text="key.rate_limit + '/min'"></td>
+                    <td class="px-4 py-3">
+                      <span :class="key.is_active ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-500'"
+                        class="rounded-full px-2 py-0.5 text-xs font-medium"
+                        x-text="key.is_active ? 'Active' : 'Disabled'"></span>
+                    </td>
+                    <td class="px-4 py-3 text-slate-400 text-xs" x-text="fmtDate(key.created_at)"></td>
+                    <td class="px-4 py-3 text-slate-400 text-xs" x-text="key.last_used ? fmtDate(key.last_used) : 'Never'"></td>
+                    <td class="px-4 py-3 flex items-center gap-2">
+                      <button @click="toggleKey(key)"
+                        :class="key.is_active ? 'text-amber-600 hover:text-amber-700' : 'text-green-600 hover:text-green-700'"
+                        class="text-xs font-medium transition-colors"
+                        x-text="key.is_active ? 'Disable' : 'Enable'"></button>
+                      <span class="text-slate-200">|</span>
+                      <button @click="deleteKey(key)"
+                        class="text-xs font-medium text-red-500 hover:text-red-700 transition-colors">
+                        Delete
+                      </button>
+                    </td>
+                  </tr>
+                </template>
+                <tr x-show="!apiKeys.length">
+                  <td colspan="6" class="px-4 py-8 text-center text-slate-400 text-sm">No API keys yet.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      </main>
+    </div>
+  </div>
+
+  <script>
+    const API = window.location.origin;
+
+    function admin() {
+      return {
+        authed: false,
+        loginPassword: '',
+        loginError: null,
+        loginLoading: false,
+        page: 'dashboard',
+        loading: false,
+        toast: { show: false, msg: '', type: 'success' },
+
+        stats: null,
+        jobs: [],
+        recentJobs: [],
+        apiKeys: [],
+
+        jobForm: { source: 'canlii_scc', max_records: 500 },
+        keyForm: { label: '', rate_limit: 60 },
+        newKey: null,
+
+        navItems: [
+          { id: 'dashboard', label: 'Dashboard',
+            icon: '<svg fill="none" stroke="currentColor" viewBox="0 0 24 24" class="w-4 h-4"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>' },
+          { id: 'jobs', label: 'Ingestion Jobs',
+            icon: '<svg fill="none" stroke="currentColor" viewBox="0 0 24 24" class="w-4 h-4"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>' },
+          { id: 'api-keys', label: 'API Keys',
+            icon: '<svg fill="none" stroke="currentColor" viewBox="0 0 24 24" class="w-4 h-4"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg>' },
+        ],
+
+        async init() {
+          const token = sessionStorage.getItem('admin_token');
+          if (token) {
+            this.authed = true;
+            await this.loadDashboard();
+          }
+        },
+
+        token() { return sessionStorage.getItem('admin_token'); },
+
+        async authFetch(path, options = {}) {
+          const res = await fetch(`${API}${path}`, {
+            ...options,
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${this.token()}`,
+              ...(options.headers || {}),
+            },
+          });
+          if (res.status === 401) { this.logout(); throw new Error('Session expired'); }
+          if (!res.ok) {
+            const body = await res.json().catch(() => ({}));
+            throw new Error(body.detail || `HTTP ${res.status}`);
+          }
+          if (res.status === 204) return null;
+          return res.json();
+        },
+
+        async login() {
+          this.loginLoading = true;
+          this.loginError = null;
+          try {
+            const res = await fetch(`${API}/admin/auth/login`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ password: this.loginPassword }),
+            });
+            if (!res.ok) { this.loginError = 'Incorrect password'; return; }
+            const data = await res.json();
+            sessionStorage.setItem('admin_token', data.token);
+            this.authed = true;
+            this.loginPassword = '';
+            await this.loadDashboard();
+          } catch (e) {
+            this.loginError = e.message;
+          } finally {
+            this.loginLoading = false;
+          }
+        },
+
+        logout() {
+          sessionStorage.removeItem('admin_token');
+          this.authed = false;
+        },
+
+        async loadDashboard() {
+          this.loading = true;
+          try {
+            const [s, j] = await Promise.all([
+              this.authFetch('/admin/stats'),
+              this.authFetch('/admin/jobs?limit=5'),
+            ]);
+            this.stats = s;
+            this.recentJobs = j;
+          } catch (e) {
+            this.showToast(e.message, 'error');
+          } finally {
+            this.loading = false;
+          }
+        },
+
+        async loadJobs() {
+          this.loading = true;
+          try {
+            this.jobs = await this.authFetch('/admin/jobs?limit=50');
+          } catch (e) {
+            this.showToast(e.message, 'error');
+          } finally {
+            this.loading = false;
+          }
+        },
+
+        async loadKeys() {
+          this.loading = true;
+          try {
+            this.apiKeys = await this.authFetch('/admin/api-keys');
+          } catch (e) {
+            this.showToast(e.message, 'error');
+          } finally {
+            this.loading = false;
+          }
+        },
+
+        async refreshCurrent() {
+          if (this.page === 'dashboard') await this.loadDashboard();
+          else if (this.page === 'jobs')    await this.loadJobs();
+          else if (this.page === 'api-keys') await this.loadKeys();
+        },
+
+        async triggerJob() {
+          this.loading = true;
+          try {
+            const data = await this.authFetch('/admin/jobs/trigger', {
+              method: 'POST',
+              body: JSON.stringify(this.jobForm),
+            });
+            this.showToast(`Job #${data.job_id} queued`);
+            await this.loadJobs();
+          } catch (e) {
+            this.showToast(e.message, 'error');
+          } finally {
+            this.loading = false;
+          }
+        },
+
+        async createKey() {
+          this.loading = true;
+          this.newKey = null;
+          try {
+            const data = await this.authFetch('/admin/api-keys', {
+              method: 'POST',
+              body: JSON.stringify(this.keyForm),
+            });
+            this.newKey = data.key;
+            this.keyForm.label = '';
+            this.showToast('Key created — copy it now');
+            await this.loadKeys();
+          } catch (e) {
+            this.showToast(e.message, 'error');
+          } finally {
+            this.loading = false;
+          }
+        },
+
+        async toggleKey(key) {
+          try {
+            await this.authFetch(`/admin/api-keys/${key.id}?is_active=${!key.is_active}`, { method: 'PATCH' });
+            key.is_active = !key.is_active;
+            this.showToast(key.is_active ? 'Key enabled' : 'Key disabled');
+          } catch (e) {
+            this.showToast(e.message, 'error');
+          }
+        },
+
+        async deleteKey(key) {
+          if (!confirm(`Delete key "${key.label}"? This cannot be undone.`)) return;
+          try {
+            await this.authFetch(`/admin/api-keys/${key.id}`, { method: 'DELETE' });
+            this.apiKeys = this.apiKeys.filter(k => k.id !== key.id);
+            this.showToast('Key deleted');
+          } catch (e) {
+            this.showToast(e.message, 'error');
+          }
+        },
+
+        copyKey() {
+          navigator.clipboard.writeText(this.newKey);
+          this.showToast('Copied to clipboard');
+        },
+
+        showToast(msg, type = 'success') {
+          this.toast = { show: true, msg, type };
+          setTimeout(() => { this.toast.show = false; }, 3000);
+        },
+
+        statCards() {
+          const s = this.stats;
+          return [
+            { label: 'Total Decisions',     value: s?.total_decisions?.toLocaleString() },
+            { label: 'With Full Text',       value: s?.decisions_with_text?.toLocaleString(),
+              sub: s ? `${Math.round(s.decisions_with_text/Math.max(s.total_decisions,1)*100)}% coverage` : null },
+            { label: 'With Embeddings',      value: s?.decisions_with_embeddings?.toLocaleString(),
+              sub: s ? `${Math.round(s.decisions_with_embeddings/Math.max(s.total_decisions,1)*100)}% embedded` : null },
+            { label: 'Statutes Indexed',     value: s?.total_statutes?.toLocaleString() },
+            { label: 'Active API Keys',      value: s?.active_api_keys?.toLocaleString() },
+            { label: 'Running Jobs',         value: s?.running_jobs?.toLocaleString() },
+          ];
+        },
+
+        get maxJur() {
+          return Math.max(...(this.stats?.decisions_by_jurisdiction || []).map(j => j.count), 1);
+        },
+
+        statusClass(status) {
+          return {
+            completed: 'bg-green-100 text-green-700',
+            running:   'bg-blue-100 text-blue-700',
+            queued:    'bg-yellow-100 text-yellow-700',
+            failed:    'bg-red-100 text-red-700',
+            pending:   'bg-slate-100 text-slate-500',
+          }[status] ?? 'bg-slate-100 text-slate-500';
+        },
+
+        fmtDate(iso) {
+          if (!iso) return '—';
+          return new Date(iso).toLocaleString('en-CA', {
+            month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+          });
+        },
+      };
+    }
+
+    // Load page-specific data when the page changes
+    document.addEventListener('alpine:init', () => {
+      Alpine.effect(() => {
+        // Reactive effect is set up after init — using watch instead
+      });
+    });
+  </script>
+
+  <!-- Watch page changes to auto-load data -->
+  <script>
+    document.addEventListener('alpine:initialized', () => {
+      const el = document.querySelector('[x-data]');
+      if (!el || !el._x_dataStack) return;
+      const data = el._x_dataStack[0];
+      Alpine.watch(() => data.page, async (p) => {
+        if (!data.authed) return;
+        if (p === 'dashboard') await data.loadDashboard();
+        if (p === 'jobs')      await data.loadJobs();
+        if (p === 'api-keys')  await data.loadKeys();
+      });
+    });
+  </script>
+
+</body>
+</html>

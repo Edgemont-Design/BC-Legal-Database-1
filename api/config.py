@@ -34,6 +34,10 @@ class Settings(BaseSettings):
     api_cors_origins: str = "http://localhost:3000"
     api_rate_limit_per_minute: int = 60
 
+    # Admin panel
+    admin_password: str = "changeme-set-a-strong-password"
+    admin_token_expire_hours: int = 24
+
     log_level: str = "INFO"
     environment: str = "development"
 
