@@ -1,0 +1,17 @@
+{
+  "name": "bc-legal-mcp-server",
+  "version": "0.1.0",
+  "description": "MCP server exposing BC Legal Database tools to AI agents",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.0.4"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
