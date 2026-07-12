@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Saiyan Showdown</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="game-container">
+    <div id="hud">
+      <div class="bar-wrap">
+        <div class="fighter-name">Goku</div>
+        <div class="health-bar"><div id="p1-health" class="health-fill"></div></div>
+        <div class="ki-bar"><div id="p1-ki" class="ki-fill"></div></div>
+      </div>
+      <div id="timer">60</div>
+      <div class="bar-wrap right">
+        <div class="fighter-name">Vegeta</div>
+        <div class="health-bar"><div id="p2-health" class="health-fill"></div></div>
+        <div class="ki-bar"><div id="p2-ki" class="ki-fill"></div></div>
+      </div>
+    </div>
+    <canvas id="game" width="960" height="480"></canvas>
+    <div id="overlay">
+      <h1 id="overlay-title">Fight!</h1>
+      <p id="overlay-sub"></p>
+      <button id="overlay-btn">Start</button>
+    </div>
+    <div id="controls-help">
+      P1: A/D move, W jump, S crouch, F punch, G kick, H Kamehameha (needs full ki)<br>
+      P2: ←/→ move, ↑ jump, ↓ crouch, K punch, L kick, ; Galick Gun (needs full ki)
+    </div>
+  </div>
+  <script src="game.js"></script>
+</body>
+</html>
